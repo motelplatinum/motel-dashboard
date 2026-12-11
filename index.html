@@ -862,7 +862,7 @@ function computeStats(daily) {
     wk[wkk(d.day)].push(d.carros);
   });
   const wdS = {};
-  WDS.forEach(w => { if(wd[w].length) wdS[w]={avg:+(wd[w].reduce((a,b)=>a+b,0)/wd[w].length).toFixed(1),max:Math.max(...wd[w]),min:Math.min(...wd[w])};
+  WDS.forEach(w => { if(!wd[w].length) return; wdS[w]={avg:+(wd[w].reduce((a,b)=>a+b,0)/wd[w].length).toFixed(1),max:Math.max(...wd[w]),min:Math.min(...wd[w])};
     const dl=v=>wdD[w].filter((_,i)=>wd[w][i]===v).map(x=>{const q=String(x).slice(0,10).split('-');return q.length===3?q[2]+'/'+q[1]+'/'+q[0]:x;}).join(', ');
     wdS[w].maxD=dl(wdS[w].max); wdS[w].minD=dl(wdS[w].min); });
   const wkS = {};
