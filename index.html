@@ -807,10 +807,9 @@ function jsonp(url) {
 
 async function iniciar() {
   document.body.insertAdjacentHTML('afterbegin','<div id="sb-loading" style="position:fixed;inset:0;background:rgba(10,14,22,.92);display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:14px"><div style="font-family:Bebas Neue,cursive;font-size:2rem;letter-spacing:4px;color:#f5c842">CARREGANDO...</div><div id="sb-msg" style="color:#6a7a99;font-size:.85rem">Buscando dados das planilhas...</div></div>');
-  try {
-    for (const [year, apiUrl] of Object.entries(SHEETS)) {
-      document.getElementById('sb-msg').textContent = `Carregando ${year}...`;
-      const data = await jsonp(apiUrl);
+  const CK = 'motelCacheV1';
+  const apply = (all, first) => {
+    for (const [year, data] of Object.entries(all)) {
       const y = String(year);
       if (!DB[y]) DB[y] = {briote:[], brt:[]};
       if (data.BRIOTE) DB[y].briote = parseSheetData(data.BRIOTE, parseInt(year));
@@ -819,14 +818,40 @@ async function iniciar() {
     }
     const years = Object.keys(DB).sort();
     Object.keys(EXP_STATIC).forEach(y=>{ if(!EXP[y]) { try { EXP[y]=parseRelatorio(EXP_STATIC[y]); } catch(e){ console.error('EXP_STATIC',y,e); } } });
-    activeYear = years.at(-1);
+    if (first || !DB[activeYear]) activeYear = years.at(-1);
     recompute(); buildYearSel(); renderAll(); renderManualTable();
-  } catch(err) {
-    console.error(err);
-    document.getElementById('sb-loading').innerHTML = `<div style="text-align:center;padding:20px"><div style="font-size:1.4rem;color:#ff6b35;margin-bottom:12px">⚠️ Erro ao carregar</div><div style="color:#6a7a99;font-size:.82rem;max-width:420px;line-height:1.6">${err.message}</div></div>`;
+  };
+  const note = t => { let e=document.getElementById('sb-note'); if(!t){ if(e) e.remove(); return; }
+    if(!e){ document.body.insertAdjacentHTML('beforeend','<div id="sb-note" style="position:fixed;right:14px;bottom:14px;z-index:9998;background:#161d2b;border:1px solid #232d3f;color:#6a7a99;font-size:.72rem;padding:6px 12px;border-radius:8px"></div>'); e=document.getElementById('sb-note'); }
+    e.textContent=t; };
+  // 1) mostra na hora o que ficou guardado da última visita
+  let cached = null, shown = false;
+  try { cached = JSON.parse(localStorage.getItem(CK) || 'null'); } catch(e) {}
+  if (cached && cached.d && Object.keys(cached.d).length) {
+    try { apply(cached.d, true); shown = true; document.getElementById('sb-loading').remove(); note('Atualizando dados…'); }
+    catch(e) { console.error('cache', e); cached = null; }
+  }
+  // 2) busca todos os anos ao mesmo tempo
+  const entries = Object.entries(SHEETS);
+  const res = await Promise.all(entries.map(([y,u]) => jsonp(u).then(d=>[y,d,null]).catch(e=>[y,null,e])));
+  const all = {}; let fail = 0, lastErr = null;
+  res.forEach(([y,d,e]) => {
+    if (d) all[y] = d;
+    else { fail++; lastErr = e; if (cached && cached.d && cached.d[y]) all[y] = cached.d[y]; }
+  });
+  if (!Object.keys(all).length) {
+    if (shown) { note('Sem conexão com as planilhas — mostrando dados da última visita'); return; }
+    console.error(lastErr);
+    document.getElementById('sb-loading').innerHTML = `<div style="text-align:center;padding:20px"><div style="font-size:1.4rem;color:#ff6b35;margin-bottom:12px">⚠️ Erro ao carregar</div><div style="color:#6a7a99;font-size:.82rem;max-width:420px;line-height:1.6">${lastErr?lastErr.message:''}</div></div>`;
     return;
   }
-  document.getElementById('sb-loading').remove();
+  try { apply(all, !shown); } catch(err) {
+    console.error(err);
+    if (!shown) { document.getElementById('sb-loading').innerHTML = `<div style="text-align:center;padding:20px"><div style="font-size:1.4rem;color:#ff6b35;margin-bottom:12px">⚠️ Erro ao carregar</div><div style="color:#6a7a99;font-size:.82rem">${err.message}</div></div>`; return; }
+  }
+  try { localStorage.setItem(CK, JSON.stringify({t:Date.now(), d:all})); } catch(e) {}
+  const sl=document.getElementById('sb-loading'); if (sl) sl.remove();
+  if (fail) { note('Alguma planilha não respondeu — usando dados da última visita'); setTimeout(()=>note(''),6000); } else note('');
 }
 
 </script>
